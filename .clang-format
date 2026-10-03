@@ -1,0 +1,2 @@
+BasedOnStyle: Google
+Language: Cpp   # clang-format treats C as Cpp; this is correct
