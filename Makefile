@@ -1,5 +1,5 @@
 CC     = gcc
-CFLAGS = -std=gnu23 -Og -g3 -Wall -Werror -Wextra -Wshadow -Wformat=2 -Wnull-dereference -Wwrite-strings
+CFLAGS = -std=gnu23 -Og -g3 -Wall -Werror -Wextra -Wshadow -Wformat=2 -Wnull-dereference -Wwrite-strings -fsanitize=address
 OUT    = out
 BIN    = $(OUT)/tinybox
 
