@@ -1,6 +1,7 @@
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 // Exit statuses when the command can't be run, same as env(1) and shells.
@@ -13,10 +14,36 @@ int main(const int argc, char* const argv[]) {
   char* const default_argv[] = {sh, nullptr};
   char* const* exec_argv = argc < 2 ? default_argv : argv + 1;
 
-  execvp(exec_argv[0], exec_argv);
+  const pid_t cpid = fork();
+  if (cpid == -1) {
+    perror("fork");
+    exit(EXIT_FAILURE);
+  }
+  if (cpid == 0) {
+    execvp(exec_argv[0], exec_argv);
 
-  // Only reached if execvp failed. Read errno before perror can change it.
-  int exit_code = errno == ENOENT ? STATUS_NOT_FOUND : STATUS_CANNOT_RUN;
-  perror("execvp");
-  exit(exit_code);
+    // Only reached if execvp failed. Read errno before perror can change it.
+    const int code = errno == ENOENT ? STATUS_NOT_FOUND : STATUS_CANNOT_RUN;
+    perror("execvp");
+    _exit(code);
+  }
+
+  int wstatus;
+  if (waitpid(cpid, &wstatus, 0) == -1) {
+    perror("waitpid");
+    exit(EXIT_FAILURE);
+  }
+  if (WIFEXITED(wstatus)) {
+    int code = WEXITSTATUS(wstatus);
+    exit(code);
+  }
+
+  if (WIFSIGNALED(wstatus)) {
+    exit(128 + WTERMSIG(wstatus));
+  }
+
+  // With options 0, waitpid only reports exited or signaled, so this is
+  // unexpected. Don't fall off main (that would report success).
+  fprintf(stderr, "tinybox: unexpected wait status %#x\n", wstatus);
+  exit(EXIT_FAILURE);
 }
