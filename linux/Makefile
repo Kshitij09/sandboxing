@@ -22,6 +22,12 @@ run: $(BIN)
 test: $(BIN)
 	./tests/run.sh $(BIN)
 
+# Attack the sandbox and report what got through. Attacks listed in MUST_BLOCK
+# fail the run if they succeed: add to it as the sandbox learns to stop them.
+MUST_BLOCK =
+probe: $(BIN)
+	python3 ../probes/escape.py --must-block "$(MUST_BLOCK)" -- ./$(BIN)
+
 # strace linux-sandbox and its children. LeakSanitizer can't run under ptrace, so
 # leak checks are off here (the rest of ASan stays on).
 #   make trace ARGS="sh -c 'exit 3'" STRACE_FLAGS="-e trace=execve,exit_group"
@@ -31,4 +37,4 @@ trace: $(BIN)
 clean:
 	rm -rf $(OUT)
 
-.PHONY: all run test trace clean linux-sandbox scratch
+.PHONY: all run test probe trace clean linux-sandbox scratch

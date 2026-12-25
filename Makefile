@@ -1,6 +1,6 @@
 # Each OS has its own directory and Makefile; this forwards to the Linux one.
 # Variables pass through: make trace ARGS="sh -c 'exit 3'"
-all run test trace clean linux-sandbox scratch:
+all run test probe trace clean linux-sandbox scratch:
 	$(MAKE) -C linux $@
 
-.PHONY: all run test trace clean linux-sandbox scratch
+.PHONY: all run test probe trace clean linux-sandbox scratch
