@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Behavior tests for tinybox. Run inside the Linux VM: `make test`.
-# Each check runs tinybox, then compares its exit status (and output where
+# Behavior tests for linux-sandbox. Run inside the Linux VM: `make test`.
+# Each check runs linux-sandbox, then compares its exit status (and output where
 # relevant) with what a shell would report for the same command.
 set -u
 
-BIN="$(realpath "${1:-out/tinybox}")"
+BIN="$(realpath "${1:-out/linux-sandbox}")"
 [[ "$(uname -s)" == Linux ]] || { echo "run this inside the Linux VM" >&2; exit 2; }
 [[ -x "$BIN" ]] || { echo "no binary at $BIN (run make)" >&2; exit 2; }
 
@@ -62,7 +62,7 @@ STDIN=$'echo from-default-sh\nexit 4\n' \
 check "no args runs /bin/sh"   4 "from-default-sh" --
 
 echo "${DIM}# process structure${RESET}"
-check "command is tinybox's child" 0 "tinybox" -- sh -c 'cat /proc/$PPID/comm'
+check "command is linux-sandbox's child" 0 "linux-sandbox" -- sh -c 'cat /proc/$PPID/comm'
 
 echo
 echo "$pass passed, $fail failed"

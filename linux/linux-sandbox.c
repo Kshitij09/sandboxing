@@ -44,6 +44,7 @@ int main(const int argc, char* const argv[]) {
 
   // With options 0, waitpid only reports exited or signaled, so this is
   // unexpected. Don't fall off main (that would report success).
-  fprintf(stderr, "tinybox: unexpected wait status %#x\n", (unsigned)wstatus);
+  fprintf(stderr, "linux-sandbox: unexpected wait status %#x\n",
+          (unsigned)wstatus);
   exit(EXIT_FAILURE);
 }
