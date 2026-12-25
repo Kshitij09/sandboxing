@@ -1,24 +1,36 @@
 # sandboxing
 
-The same threats, tested on three operating systems. Small programs, built from
-scratch, to learn how each OS confines a process. Each gets its own directory,
-because each has its own model.
+Minimal process sandboxes for Linux, macOS and Windows, written in C to show how
+each OS isolates a process: namespaces on Linux, Seatbelt on macOS, process
+security environments on Windows.
 
-| Directory | Mechanism | Status |
-|---|---|---|
-| [`linux/`](linux/) | Namespaces (what a process can see), later cgroups (what it can use) | in progress |
-| `macos/` | Seatbelt: policy on what a process can do | planned |
-| `windows/` | AppContainer: restrict a process's identity | planned |
+A Python CLI will later wrap all three behind a common profile for filesystem
+access, network access and resource limits.
 
-## Linux: `linux-sandbox`
+Only Linux is in progress. This is for demonstration, not for running untrusted
+code.
 
-The goal is a shell where you appear as root and see only your own processes,
-without ever using sudo. That's user, PID, and mount namespaces doing their
-job.
+## Linux
 
-Inside a Linux machine, `make run` starts it and `make test` checks it.
+[`linux/linux-sandbox.c`](linux/linux-sandbox.c) runs a given command, or a shell
+by default, as a child process. Isolation isn't implemented yet.
 
-The name is shared with Bazel's own `linux-sandbox`; this one is unrelated.
+On a Linux machine:
 
-> This is a learning project, not a secure sandbox. Don't run untrusted
-> code in it.
+- `make run` starts a shell
+- `make test` runs the tests
+- `make probe` runs the escape tests
+
+## Escape tests
+
+[`probes/escape.py`](probes/escape.py) attempts to break out of the sandbox, and
+repeats the same attempts unsandboxed as a control. It only touches files and
+processes it creates.
+
+| Can a sandboxed process | Linux |
+|---|---|
+| read or change files outside? | yes |
+| see or signal other processes? | yes |
+| reach the network? | yes |
+| exhaust memory or processes? | yes |
+| leave processes behind? | yes |
