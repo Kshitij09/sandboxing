@@ -14,6 +14,7 @@ $(OUT):
 
 # Named aliases so IDEs (which don't list pattern rules) can pick them as targets
 linux-sandbox: $(BIN)
+become: $(OUT)/become
 scratch: $(OUT)/scratch
 
 run: $(BIN)
@@ -37,4 +38,4 @@ trace: $(BIN)
 clean:
 	rm -rf $(OUT)
 
-.PHONY: all run test probe trace clean linux-sandbox scratch
+.PHONY: all run test probe trace clean linux-sandbox become scratch
