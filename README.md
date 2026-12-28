@@ -21,6 +21,9 @@ On a Linux machine:
 - `make test` runs the tests
 - `make probe` runs the escape tests
 
+[`linux/steps/`](linux/steps) keeps a copy of the program at each earlier step;
+`make 01-exec` builds one.
+
 ## Escape tests
 
 [`probes/escape.py`](probes/escape.py) attempts to break out of the sandbox, and

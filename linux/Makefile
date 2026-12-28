@@ -2,6 +2,7 @@ CC     = gcc
 CFLAGS = -std=gnu23 -Og -g3 -Wall -Werror -Wextra -Wshadow -Wformat=2 -Wnull-dereference -Wwrite-strings -fsanitize=address,undefined
 OUT    = out
 BIN    = $(OUT)/linux-sandbox
+STEPS  = $(basename $(notdir $(wildcard steps/*.c)))
 
 all: $(BIN)
 
@@ -9,13 +10,17 @@ all: $(BIN)
 $(OUT)/%: %.c Makefile | $(OUT)
 	$(CC) $(CFLAGS) -o $@ $<
 
+# Snapshots of earlier steps, e.g. `make 01-exec`
+$(OUT)/%: steps/%.c Makefile | $(OUT)
+	$(CC) $(CFLAGS) -o $@ $<
+
+$(STEPS): %: $(OUT)/%
+
 $(OUT):
 	mkdir -p $@
 
 # Named aliases so IDEs (which don't list pattern rules) can pick them as targets
 linux-sandbox: $(BIN)
-become: $(OUT)/become
-spawn: $(OUT)/spawn
 scratch: $(OUT)/scratch
 
 run: $(BIN)
@@ -39,4 +44,4 @@ trace: $(BIN)
 clean:
 	rm -rf $(OUT)
 
-.PHONY: all run test probe trace clean linux-sandbox become spawn scratch
+.PHONY: all run test probe trace clean linux-sandbox scratch $(STEPS)
