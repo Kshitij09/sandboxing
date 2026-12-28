@@ -1,5 +1,7 @@
 #define _GNU_SOURCE
 #include <errno.h>
+#include <sched.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -10,6 +12,7 @@
 // (Not EXIT_*: names starting with E + uppercase are reserved for errno.h.)
 static constexpr int STATUS_CANNOT_RUN = 126;  // found, but exec failed
 static constexpr int STATUS_NOT_FOUND = 127;   // no such command
+static constexpr size_t STACK_SIZE = 1024 * 1024;
 
 static void warne(const char* label) {
   const int err = errno;
@@ -23,7 +26,8 @@ static void die(const int code, const char* label) {
   exit(code);
 }
 
-static int child_main(char* const* argv) {
+static int child_main(void* arg) {
+  char* const* argv = arg;
   execvp(argv[0], argv);
 
   // Only reached if execvp failed. Read errno before warne can change it.
@@ -36,13 +40,14 @@ int main(const int argc, char* const argv[]) {
   char sh[] = "/bin/sh";
   char* const default_argv[] = {sh, nullptr};
   char* const* exec_argv = argc < 2 ? default_argv : argv + 1;
+  // arm64 needs a 16-byte aligned stack pointer.
+  static alignas(16) char child_stack[STACK_SIZE];
 
-  const pid_t child_pid = fork();
+  // Casting away const is safe: child_main only reads through arg.
+  const pid_t child_pid =
+      clone(child_main, child_stack + STACK_SIZE, SIGCHLD, (void*)exec_argv);
   if (child_pid == -1) {
-    die(EXIT_FAILURE, "fork");
-  }
-  if (child_pid == 0) {
-    _exit(child_main(exec_argv));
+    die(EXIT_FAILURE, "clone");
   }
 
   int wstatus;
