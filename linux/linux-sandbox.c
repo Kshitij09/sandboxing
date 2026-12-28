@@ -1,6 +1,8 @@
+#define _GNU_SOURCE
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -9,6 +11,27 @@
 static constexpr int STATUS_CANNOT_RUN = 126;  // found, but exec failed
 static constexpr int STATUS_NOT_FOUND = 127;   // no such command
 
+static void warne(const char* label) {
+  const int err = errno;
+  fprintf(stderr, "%s: %s (%s): %s\n", program_invocation_short_name, label,
+          strerrorname_np(err), strerror(err));
+}
+
+[[noreturn]]
+static void die(const int code, const char* label) {
+  warne(label);
+  exit(code);
+}
+
+static int child_main(char* const* argv) {
+  execvp(argv[0], argv);
+
+  // Only reached if execvp failed. Read errno before warne can change it.
+  const int code = errno == ENOENT ? STATUS_NOT_FOUND : STATUS_CANNOT_RUN;
+  warne("execvp");
+  return code;
+}
+
 int main(const int argc, char* const argv[]) {
   char sh[] = "/bin/sh";
   char* const default_argv[] = {sh, nullptr};
@@ -16,25 +39,18 @@ int main(const int argc, char* const argv[]) {
 
   const pid_t child_pid = fork();
   if (child_pid == -1) {
-    perror("fork");
-    exit(EXIT_FAILURE);
+    die(EXIT_FAILURE, "fork");
   }
   if (child_pid == 0) {
-    execvp(exec_argv[0], exec_argv);
-
-    // Only reached if execvp failed. Read errno before perror can change it.
-    const int code = errno == ENOENT ? STATUS_NOT_FOUND : STATUS_CANNOT_RUN;
-    perror("execvp");
-    _exit(code);
+    _exit(child_main(exec_argv));
   }
 
   int wstatus;
   if (waitpid(child_pid, &wstatus, 0) == -1) {
-    perror("waitpid");
-    exit(EXIT_FAILURE);
+    die(EXIT_FAILURE, "waitpid");
   }
   if (WIFEXITED(wstatus)) {
-    int code = WEXITSTATUS(wstatus);
+    const int code = WEXITSTATUS(wstatus);
     exit(code);
   }
 
