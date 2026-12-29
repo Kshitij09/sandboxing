@@ -1,4 +1,5 @@
 #define _GNU_SOURCE
+#include <err.h>
 #include <errno.h>
 #include <sched.h>
 #include <signal.h>
@@ -32,8 +33,32 @@ static void die(const int code, const char* label) {
   exit(code);
 }
 
+struct child_args {
+  char* const* argv;
+  int ready_pipe[2];
+};
+
 static int child_main(void* arg) {
-  char* const* argv = arg;
+  struct child_args* args = arg;
+
+  // clone copied the fd table, so the child holds the write end too. Close it,
+  // or the read below would wait forever for a writer that is the child itself.
+  close(args->ready_pipe[1]);
+
+  // Blocks until every write end is closed, then returns 0 (EOF).
+  char ch;
+  ssize_t bytes_read = read(args->ready_pipe[0], &ch, 1);
+  if (bytes_read == -1) {
+    warne("read from pipe");
+    return EXIT_FAILURE;
+  }
+  if (bytes_read != 0) {
+    warnx("unexpected data on ready pipe");
+    return EXIT_FAILURE;
+  }
+  close(args->ready_pipe[0]);
+
+  char* const* argv = args->argv;
   execvp(argv[0], argv);
 
   // Only reached if execvp failed. Read errno before warne can change it.
@@ -49,11 +74,24 @@ int main(const int argc, char* const argv[]) {
   // arm64 needs a 16-byte aligned stack pointer.
   static alignas(16) char child_stack[STACK_SIZE];
 
-  // Casting away const is safe: child_main only reads through arg.
+  struct child_args args = {.argv = exec_argv};
+  if (pipe(args.ready_pipe) == -1) {
+    die(EXIT_FAILURE, "pipe");
+  }
+
+  // No CLONE_FILES, so the child gets its own copy of the fd table: from here
+  // on, each process has to close its own pipe ends.
   const pid_t child_pid =
-      clone(child_main, child_stack + STACK_SIZE, SIGCHLD, (void*)exec_argv);
+      clone(child_main, child_stack + STACK_SIZE, SIGCHLD, &args);
   if (child_pid == -1) {
     die(EXIT_FAILURE, "clone");
+  }
+  // Only the child reads from the pipe.
+  close(args.ready_pipe[0]);
+
+  // Last write end closed: the child's read returns and it goes on to exec.
+  if (close(args.ready_pipe[1]) == -1) {
+    die(EXIT_FAILURE, "close ready pipe");
   }
 
   int wstatus;
