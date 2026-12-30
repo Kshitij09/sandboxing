@@ -1,6 +1,8 @@
 #define _GNU_SOURCE
 #include <err.h>
 #include <errno.h>
+#include <fcntl.h>
+#include <linux/limits.h>
 #include <sched.h>
 #include <signal.h>
 #include <stdarg.h>
@@ -45,15 +47,16 @@ static int child_main(void* arg) {
   // or the read below would wait forever for a writer that is the child itself.
   close(args->ready_pipe[1]);
 
-  // Blocks until every write end is closed, then returns 0 (EOF).
-  char ch;
-  ssize_t bytes_read = read(args->ready_pipe[0], &ch, 1);
+  // Blocks until the parent sends the ready byte. EOF (0) means it closed its
+  // end without sending one: it failed or died, so the command must not run.
+  char ready;
+  ssize_t bytes_read = read(args->ready_pipe[0], &ready, 1);
   if (bytes_read == -1) {
     warne("read from pipe");
     return EXIT_FAILURE;
   }
-  if (bytes_read != 0) {
-    warnx("unexpected data on ready pipe");
+  if (bytes_read != 1 || ready != '1') {
+    warnx("parent failed before sandbox was ready");
     return EXIT_FAILURE;
   }
   close(args->ready_pipe[0]);
@@ -65,6 +68,57 @@ static int child_main(void* arg) {
   const int code = errno == ENOENT ? STATUS_NOT_FOUND : STATUS_CANNOT_RUN;
   warne("execvp");
   return code;
+}
+
+[[nodiscard]]
+static bool write_file(const char* path, const char* content) {
+  const int fd = open(path, O_WRONLY | O_CLOEXEC);
+  if (fd == -1) {
+    warne("open %s", path);
+    return false;
+  }
+
+  const ssize_t length = (ssize_t)strlen(content);
+  const ssize_t written = write(fd, content, length);
+  if (written == -1) {
+    warne("write %s", path);
+    close(fd);
+    return false;
+  }
+  if (written != length) {
+    // Not an error to write(2), so errno isn't set.
+    warnx("short write to %s: %zd of %zd bytes", path, written, length);
+    close(fd);
+    return false;
+  }
+
+  if (close(fd) == -1) {
+    warne("close %s", path);
+    return false;
+  }
+  return true;
+}
+
+// Tells the child to go. Returns false if the write failed. A child that is
+// already dead doesn't count as a failure.
+[[nodiscard]]
+static bool write_ready(const int fd) {
+  auto const written = write(fd, "1", 1);
+
+  if (written == -1 && errno == EPIPE) {
+    return true;  // nobody left to read it
+  }
+  if (written == -1) {
+    warne("write ready");
+    return false;
+  }
+
+  if (written != 1) {
+    warnx("short write to ready pipe");
+    return false;
+  }
+
+  return true;
 }
 
 int main(const int argc, char* const argv[]) {
@@ -81,15 +135,48 @@ int main(const int argc, char* const argv[]) {
 
   // No CLONE_FILES, so the child gets its own copy of the fd table: from here
   // on, each process has to close its own pipe ends.
-  const pid_t child_pid =
-      clone(child_main, child_stack + STACK_SIZE, SIGCHLD, &args);
+  const pid_t child_pid = clone(child_main, child_stack + STACK_SIZE,
+                                CLONE_NEWUSER | SIGCHLD, &args);
   if (child_pid == -1) {
     die(EXIT_FAILURE, "clone");
   }
   // Only the child reads from the pipe.
   close(args.ready_pipe[0]);
 
-  // Last write end closed: the child's read returns and it goes on to exec.
+  // If the child is already dead, let write fail with EPIPE instead of SIGPIPE
+  // killing us. Must come after clone: an ignored signal is inherited, even
+  // through exec, so the command would start with SIGPIPE ignored too.
+  signal(SIGPIPE, SIG_IGN);
+
+  constexpr size_t MAPPING_SIZE = 100;
+  char mapping[MAPPING_SIZE];
+  char mapping_filepath[PATH_MAX];
+
+  // Add zero mapping to uid_map
+  snprintf(mapping, MAPPING_SIZE, "0 %u 1", getuid());
+  snprintf(mapping_filepath, PATH_MAX, "/proc/%d/uid_map", child_pid);
+  if (!write_file(mapping_filepath, mapping)) {
+    exit(EXIT_FAILURE);
+  }
+
+  // deny setgroups for child
+  snprintf(mapping_filepath, PATH_MAX, "/proc/%d/setgroups", child_pid);
+  if (!write_file(mapping_filepath, "deny")) {
+    exit(EXIT_FAILURE);
+  }
+
+  // Add zero mapping to gid_map
+  snprintf(mapping, MAPPING_SIZE, "0 %u 1", getgid());
+  snprintf(mapping_filepath, PATH_MAX, "/proc/%d/gid_map", child_pid);
+  if (!write_file(mapping_filepath, mapping)) {
+    exit(EXIT_FAILURE);
+  }
+
+  // If the child is already dead, carry on: waitpid below says how it died.
+  if (!write_ready(args.ready_pipe[1])) {
+    exit(EXIT_FAILURE);
+  }
+  // The ready byte already told the child to go. Nothing more to send.
   if (close(args.ready_pipe[1]) == -1) {
     die(EXIT_FAILURE, "close ready pipe");
   }
@@ -109,7 +196,6 @@ int main(const int argc, char* const argv[]) {
 
   // With options 0, waitpid only reports exited or signaled, so this is
   // unexpected. Don't fall off main (that would report success).
-  fprintf(stderr, "linux-sandbox: unexpected wait status %#x\n",
-          (unsigned)wstatus);
+  warnx("unexpected wait status %#x", (unsigned)wstatus);
   exit(EXIT_FAILURE);
 }
