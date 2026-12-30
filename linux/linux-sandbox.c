@@ -121,6 +121,29 @@ static bool write_ready(const int fd) {
   return true;
 }
 
+// Waits for the child to end. Returns the exit code to pass on: the command's
+// own, 128 + signal if it was killed, or EXIT_FAILURE if waiting failed.
+static int wait_child(const pid_t pid) {
+  int wstatus;
+  if (waitpid(pid, &wstatus, 0) == -1) {
+    warne("waitpid");
+    return EXIT_FAILURE;
+  }
+  if (WIFEXITED(wstatus)) {
+    const int code = WEXITSTATUS(wstatus);
+    return code;
+  }
+
+  if (WIFSIGNALED(wstatus)) {
+    return 128 + WTERMSIG(wstatus);
+  }
+  // With options 0, waitpid only reports exited or signaled, so this is
+  // unexpected. Report failure rather than guess.
+  warnx("unexpected wait status %#x", (unsigned)wstatus);
+
+  return EXIT_FAILURE;
+}
+
 int main(const int argc, char* const argv[]) {
   char sh[] = "/bin/sh";
   char* const default_argv[] = {sh, nullptr};
@@ -181,21 +204,5 @@ int main(const int argc, char* const argv[]) {
     die(EXIT_FAILURE, "close ready pipe");
   }
 
-  int wstatus;
-  if (waitpid(child_pid, &wstatus, 0) == -1) {
-    die(EXIT_FAILURE, "waitpid");
-  }
-  if (WIFEXITED(wstatus)) {
-    const int code = WEXITSTATUS(wstatus);
-    exit(code);
-  }
-
-  if (WIFSIGNALED(wstatus)) {
-    exit(128 + WTERMSIG(wstatus));
-  }
-
-  // With options 0, waitpid only reports exited or signaled, so this is
-  // unexpected. Don't fall off main (that would report success).
-  warnx("unexpected wait status %#x", (unsigned)wstatus);
-  exit(EXIT_FAILURE);
+  exit(wait_child(child_pid));
 }
