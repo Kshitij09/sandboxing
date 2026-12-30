@@ -5,7 +5,10 @@ BIN    = $(OUT)/linux-sandbox
 # Source files that make up the program. Add new ones here.
 SRCS   = linux-sandbox.c errors.c files.c latch.c
 OBJS   = $(SRCS:%.c=$(OUT)/%.o)
-STEPS  = $(basename $(notdir $(wildcard steps/*.c)))
+# Snapshots of earlier steps: a single file, or a directory with every source.
+STEP_FILES = $(basename $(notdir $(wildcard steps/*.c)))
+STEP_DIRS  = $(notdir $(patsubst %/,%,$(wildcard steps/*/)))
+STEPS      = $(sort $(STEP_FILES) $(STEP_DIRS))
 
 all: $(BIN)
 
@@ -26,6 +29,12 @@ $(OUT)/%: %.c Makefile | $(OUT)
 # Snapshots of earlier steps, e.g. `make 01-exec`
 $(OUT)/%: steps/%.c Makefile | $(OUT)
 	$(CC) $(CFLAGS) -o $@ $<
+
+# The second expansion lets the prerequisites use $$*, the step's name, to list
+# the files in its directory.
+.SECONDEXPANSION:
+$(STEP_DIRS:%=$(OUT)/%): $(OUT)/%: $$(wildcard steps/$$*/*.[ch]) Makefile | $(OUT)
+	$(CC) $(CFLAGS) -o $@ $(filter %.c,$^)
 
 $(STEPS): %: $(OUT)/%
 
