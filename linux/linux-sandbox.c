@@ -11,6 +11,7 @@
 
 #include "errors.h"
 #include "files.h"
+#include "latch.h"
 
 // Exit statuses when the command can't be run, same as env(1) and shells.
 // (Not EXIT_*: names starting with E + uppercase are reserved for errno.h.)
@@ -20,29 +21,15 @@ static constexpr size_t STACK_SIZE = 1024 * 1024;
 
 struct child_args {
   char* const* argv;
-  int ready_pipe[2];
+  struct latch latch;
 };
 
 static int child_main(void* arg) {
   struct child_args* args = arg;
 
-  // clone copied the fd table, so the child holds the write end too. Close it,
-  // or the read below would wait forever for a writer that is the child itself.
-  close(args->ready_pipe[1]);
-
-  // Blocks until the parent sends the ready byte. EOF (0) means it closed its
-  // end without sending one: it failed or died, so the command must not run.
-  char ready;
-  ssize_t bytes_read = read(args->ready_pipe[0], &ready, 1);
-  if (bytes_read == -1) {
-    warne("read from pipe");
+  if (!latch_wait(&args->latch)) {
     return EXIT_FAILURE;
   }
-  if (bytes_read != 1 || ready != '1') {
-    warnx("parent failed before sandbox was ready");
-    return EXIT_FAILURE;
-  }
-  close(args->ready_pipe[0]);
 
   char* const* argv = args->argv;
   execvp(argv[0], argv);
@@ -51,28 +38,6 @@ static int child_main(void* arg) {
   const int code = errno == ENOENT ? STATUS_NOT_FOUND : STATUS_CANNOT_RUN;
   warne("execvp");
   return code;
-}
-
-// Tells the child to go. Returns false if the write failed. A child that is
-// already dead doesn't count as a failure.
-[[nodiscard]]
-static bool write_ready(const int fd) {
-  auto const written = write(fd, "1", 1);
-
-  if (written == -1 && errno == EPIPE) {
-    return true;  // nobody left to read it
-  }
-  if (written == -1) {
-    warne("write ready");
-    return false;
-  }
-
-  if (written != 1) {
-    warnx("short write to ready pipe");
-    return false;
-  }
-
-  return true;
 }
 
 // Waits for the child to end. Returns the exit code to pass on: the command's
@@ -106,24 +71,15 @@ int main(const int argc, char* const argv[]) {
   static alignas(16) char child_stack[STACK_SIZE];
 
   struct child_args args = {.argv = exec_argv};
-  if (pipe(args.ready_pipe) == -1) {
-    die(EXIT_FAILURE, "pipe");
+  if (!latch_init(&args.latch)) {
+    exit(EXIT_FAILURE);
   }
 
-  // No CLONE_FILES, so the child gets its own copy of the fd table: from here
-  // on, each process has to close its own pipe ends.
   const pid_t child_pid = clone(child_main, child_stack + STACK_SIZE,
                                 CLONE_NEWUSER | SIGCHLD, &args);
   if (child_pid == -1) {
     die(EXIT_FAILURE, "clone");
   }
-  // Only the child reads from the pipe.
-  close(args.ready_pipe[0]);
-
-  // If the child is already dead, let write fail with EPIPE instead of SIGPIPE
-  // killing us. Must come after clone: an ignored signal is inherited, even
-  // through exec, so the command would start with SIGPIPE ignored too.
-  signal(SIGPIPE, SIG_IGN);
 
   constexpr size_t MAPPING_SIZE = 100;
   char mapping[MAPPING_SIZE];
@@ -149,13 +105,9 @@ int main(const int argc, char* const argv[]) {
     exit(EXIT_FAILURE);
   }
 
-  // If the child is already dead, carry on: waitpid below says how it died.
-  if (!write_ready(args.ready_pipe[1])) {
+  // If the child is already dead, carry on: wait_child reports how it died.
+  if (!latch_release(&args.latch)) {
     exit(EXIT_FAILURE);
-  }
-  // The ready byte already told the child to go. Nothing more to send.
-  if (close(args.ready_pipe[1]) == -1) {
-    die(EXIT_FAILURE, "close ready pipe");
   }
 
   exit(wait_child(child_pid));
