@@ -1,5 +1,5 @@
 CC     = gcc
-CFLAGS = -std=gnu23 -Og -g3 -Wall -Werror -Wextra -Wshadow -Wformat=2 -Wformat-signedness -Wnull-dereference -Wwrite-strings -fsanitize=address,undefined
+CFLAGS = -std=gnu23 -Og -g3 -Wall -Werror -Wextra -Wshadow -Wformat=2 -Wformat-signedness -Wmissing-prototypes -Wnull-dereference -Wwrite-strings -fsanitize=address,undefined
 OUT    = out
 BIN    = $(OUT)/linux-sandbox
 # Source files that make up the program. Add new ones here.
