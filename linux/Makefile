@@ -2,9 +2,22 @@ CC     = gcc
 CFLAGS = -std=gnu23 -Og -g3 -Wall -Werror -Wextra -Wshadow -Wformat=2 -Wformat-signedness -Wnull-dereference -Wwrite-strings -fsanitize=address,undefined
 OUT    = out
 BIN    = $(OUT)/linux-sandbox
+# Source files that make up the program. Add new ones here.
+SRCS   = linux-sandbox.c errors.c
+OBJS   = $(SRCS:%.c=$(OUT)/%.o)
 STEPS  = $(basename $(notdir $(wildcard steps/*.c)))
 
 all: $(BIN)
+
+# Compile each source file on its own, then link them into the program.
+$(BIN): $(OBJS)
+	$(CC) $(CFLAGS) -o $@ $^
+
+# -MMD writes the headers each file includes to out/<name>.d (loaded at the end),
+# so editing a header rebuilds the files that use it. -MP avoids an error when a
+# header is deleted.
+$(OUT)/%.o: %.c Makefile | $(OUT)
+	$(CC) $(CFLAGS) -MMD -MP -c -o $@ $<
 
 # Any out/<name> from <name>.c, e.g. `make out/scratch`
 $(OUT)/%: %.c Makefile | $(OUT)
@@ -43,5 +56,7 @@ trace: $(BIN)
 
 clean:
 	rm -rf $(OUT)
+
+-include $(OBJS:.o=.d)
 
 .PHONY: all run test probe trace clean linux-sandbox scratch $(STEPS)

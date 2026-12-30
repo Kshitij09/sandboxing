@@ -5,35 +5,19 @@
 #include <linux/limits.h>
 #include <sched.h>
 #include <signal.h>
-#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "errors.h"
+
 // Exit statuses when the command can't be run, same as env(1) and shells.
 // (Not EXIT_*: names starting with E + uppercase are reserved for errno.h.)
 static constexpr int STATUS_CANNOT_RUN = 126;  // found, but exec failed
 static constexpr int STATUS_NOT_FOUND = 127;   // no such command
 static constexpr size_t STACK_SIZE = 1024 * 1024;
-
-[[gnu::format(printf, 1, 2)]]
-static void warne(const char* fmt, ...) {
-  const int err = errno;
-  fprintf(stderr, "%s: ", program_invocation_short_name);
-  va_list ap;
-  va_start(ap);
-  vfprintf(stderr, fmt, ap);
-  va_end(ap);
-  fprintf(stderr, " (%s): %s\n", strerrorname_np(err), strerror(err));
-}
-
-[[noreturn]]
-static void die(const int code, const char* label) {
-  warne("%s", label);
-  exit(code);
-}
 
 struct child_args {
   char* const* argv;
