@@ -3,7 +3,7 @@ CFLAGS = -std=gnu23 -Og -g3 -Wall -Werror -Wextra -Wshadow -Wformat=2 -Wformat-s
 OUT    = out
 BIN    = $(OUT)/linux-sandbox
 # Source files that make up the program. Add new ones here.
-SRCS   = linux-sandbox.c errors.c
+SRCS   = linux-sandbox.c errors.c files.c
 OBJS   = $(SRCS:%.c=$(OUT)/%.o)
 STEPS  = $(basename $(notdir $(wildcard steps/*.c)))
 

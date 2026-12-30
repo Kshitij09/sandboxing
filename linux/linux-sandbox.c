@@ -1,17 +1,16 @@
 #define _GNU_SOURCE
 #include <err.h>
 #include <errno.h>
-#include <fcntl.h>
 #include <linux/limits.h>
 #include <sched.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
 #include "errors.h"
+#include "files.h"
 
 // Exit statuses when the command can't be run, same as env(1) and shells.
 // (Not EXIT_*: names starting with E + uppercase are reserved for errno.h.)
@@ -52,35 +51,6 @@ static int child_main(void* arg) {
   const int code = errno == ENOENT ? STATUS_NOT_FOUND : STATUS_CANNOT_RUN;
   warne("execvp");
   return code;
-}
-
-[[nodiscard]]
-static bool write_file(const char* path, const char* content) {
-  const int fd = open(path, O_WRONLY | O_CLOEXEC);
-  if (fd == -1) {
-    warne("open %s", path);
-    return false;
-  }
-
-  const ssize_t length = (ssize_t)strlen(content);
-  const ssize_t written = write(fd, content, length);
-  if (written == -1) {
-    warne("write %s", path);
-    close(fd);
-    return false;
-  }
-  if (written != length) {
-    // Not an error to write(2), so errno isn't set.
-    warnx("short write to %s: %zd of %zd bytes", path, written, length);
-    close(fd);
-    return false;
-  }
-
-  if (close(fd) == -1) {
-    warne("close %s", path);
-    return false;
-  }
-  return true;
 }
 
 // Tells the child to go. Returns false if the write failed. A child that is
