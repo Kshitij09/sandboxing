@@ -21,8 +21,8 @@ On a Linux machine:
 - `make test` runs the tests
 - `make probe` runs the escape tests
 
-[`linux/steps/`](linux/steps) keeps a copy of the program at each earlier step;
-`make 01-exec` builds one.
+[`linux/steps/`](linux/steps) keeps a copy of the program at each earlier step,
+as one file or a directory; `make 01-exec` builds one.
 
 ## Escape tests
 
