@@ -1,5 +1,5 @@
 CC     = gcc
-CFLAGS = -std=gnu23 -Og -g3 -Wall -Werror -Wextra -Wshadow -Wformat=2 -Wnull-dereference -Wwrite-strings -fsanitize=address,undefined
+CFLAGS = -std=gnu23 -Og -g3 -Wall -Werror -Wextra -Wshadow -Wformat=2 -Wformat-signedness -Wnull-dereference -Wwrite-strings -fsanitize=address,undefined
 OUT    = out
 BIN    = $(OUT)/linux-sandbox
 STEPS  = $(basename $(notdir $(wildcard steps/*.c)))
