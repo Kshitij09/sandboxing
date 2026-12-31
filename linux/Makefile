@@ -49,7 +49,7 @@ run: $(BIN)
 	./$(BIN)
 
 test: $(BIN)
-	./tests/run.sh $(BIN)
+	python3 tests/test_sandbox.py $(BIN) -v
 
 # Attack the sandbox and report what got through. Attacks listed in MUST_BLOCK
 # fail the run if they succeed: add to it as the sandbox learns to stop them.
