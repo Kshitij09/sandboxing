@@ -6,6 +6,7 @@
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/mount.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -28,6 +29,14 @@ static int child_main(void* arg) {
   struct child_args* args = arg;
 
   if (!latch_wait(&args->latch)) {
+    return EXIT_FAILURE;
+  }
+
+  // We're PID 1 here, but the inherited /proc/1 is the host's systemd. Mount
+  // our own /proc, so tools like ps work.
+  constexpr int proc_flags = MS_RELATIME | MS_NODEV | MS_NOSUID | MS_NOEXEC;
+  if (mount(nullptr, "/proc", "proc", proc_flags, nullptr) == -1) {
+    warne("mount");
     return EXIT_FAILURE;
   }
 
@@ -75,8 +84,9 @@ int main(const int argc, char* const argv[]) {
     exit(EXIT_FAILURE);
   }
 
-  const pid_t child_pid = clone(child_main, child_stack + STACK_SIZE,
-                                CLONE_NEWUSER | SIGCHLD, &args);
+  constexpr int flags = CLONE_NEWUSER | CLONE_NEWPID | CLONE_NEWNS | SIGCHLD;
+  const pid_t child_pid =
+      clone(child_main, child_stack + STACK_SIZE, flags, &args);
   if (child_pid == -1) {
     die(EXIT_FAILURE, "clone");
   }
