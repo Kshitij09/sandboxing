@@ -53,7 +53,7 @@ test: $(BIN)
 
 # Attack the sandbox and report what got through. Attacks listed in MUST_BLOCK
 # fail the run if they succeed: add to it as the sandbox learns to stop them.
-MUST_BLOCK =
+MUST_BLOCK = see,signal,leftover
 probe: $(BIN)
 	python3 ../probes/escape.py --must-block "$(MUST_BLOCK)" -- ./$(BIN)
 

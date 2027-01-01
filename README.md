@@ -13,7 +13,8 @@ code.
 ## Linux
 
 [`linux/linux-sandbox.c`](linux/linux-sandbox.c) runs a given command, or a shell
-by default, as a child process. Isolation isn't implemented yet.
+by default, as root in its own user, PID and mount namespaces. It can't see or
+signal other processes, but it can still use your files and the network.
 
 On a Linux machine:
 
@@ -33,7 +34,7 @@ processes it creates.
 | Can a sandboxed process | Linux |
 |---|---|
 | read or change files outside? | yes |
-| see or signal other processes? | yes |
+| see or signal other processes? | no |
 | reach the network? | yes |
 | exhaust memory or processes? | yes |
-| leave processes behind? | yes |
+| leave processes behind? | only if `linux-sandbox` is killed |
